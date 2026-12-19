@@ -151,9 +151,10 @@ func dotStereo(w, xl, xr []float32) (l, r float32) {
 	_ = xr[n-1]
 	var l0, r0, l1, r1 float32
 	j := 0
-	// On ARM and 32-bit x86, use constant offsets within each group.
+	// On ARM, use constant offsets within each group. On 386 the wider
+	// loop measured slower, short of registers.
 	// The same two sums per channel receive the same products in order.
-	const unroll = runtime.GOARCH == "arm" || runtime.GOARCH == "arm64" || runtime.GOARCH == "386"
+	const unroll = runtime.GOARCH == "arm" || runtime.GOARCH == "arm64"
 	for ; unroll && j <= n-8; j += 8 {
 		w, xl, xr := (*[8]float32)(w[j:]), (*[8]float32)(xl[j:]), (*[8]float32)(xr[j:])
 		h := w[0]
