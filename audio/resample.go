@@ -317,17 +317,15 @@ func (v *voice) sampleRow(rows *interRows, slot, reach int, scale float64) (l, r
 	}
 	o := int((v.idx - int64(reach) + 1) & (ringFrames - 1))
 	lLo, lHi := v.ringL[o:o+reach], v.ringL[o+reach:o+2*reach]
-	var l1, r1 float32
-	if v.mono {
-		for i := range w {
-			hLo, hHi := w[i][0], w[i][1]
-			l += hLo * lLo[len(w)-1-i]
-			l1 += hHi * lHi[i]
-		}
-		l = float32(float64(l+l1) * inv)
-		return l, l
+	// A mono voice runs the stereo loop over its one channel. With a
+	// weight used once, amd64 would fold a load into the multiply and
+	// not fuse it with the add as sampleInter does where it has FMA.
+	xr := v.ringL
+	if !v.mono {
+		xr = v.ringR
 	}
-	rLo, rHi := v.ringR[o:o+reach], v.ringR[o+reach:o+2*reach]
+	rLo, rHi := xr[o:o+reach], xr[o+reach:o+2*reach]
+	var l1, r1 float32
 	for i := range w {
 		hLo, hHi := w[i][0], w[i][1]
 		l += hLo * lLo[len(lLo)-1-i]
@@ -335,7 +333,11 @@ func (v *voice) sampleRow(rows *interRows, slot, reach int, scale float64) (l, r
 		r += hLo * rLo[len(lLo)-1-i]
 		r1 += hHi * rHi[i]
 	}
-	return float32(float64(l+l1) * inv), float32(float64(r+r1) * inv)
+	l = float32(float64(l+l1) * inv)
+	if v.mono {
+		return l, l
+	}
+	return l, float32(float64(r+r1) * inv)
 }
 
 // kaiserTable is the window from its middle to its edge, for kernels the
